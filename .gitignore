@@ -1,0 +1,30 @@
+# Build directories
+build/
+cmake-build-*/
+
+# C/C++ generated files
+*.o
+*.a
+*.so
+*.out
+
+# RISC-V generated binaries
+*.elf
+*.bin
+*.hex
+
+# Simulation outputs
+*.vcd
+*.fst
+*.log
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Editor and OS files
+.vscode/
+.DS_Store
+*~
