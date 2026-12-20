@@ -1,150 +1,145 @@
-# RISC-V Core Selection and Simulation Results
+# RISC-V Core Selection for VeriRISC
 
 ## 1. Objective
 
-The objective of this stage was to evaluate open-source RISC-V processor implementations, establish a simulation environment, and select a suitable processor core for the RISC-V verification project.
+The objective of VeriRISC is to develop a RISC-V processor verification environment.
 
-Two open-source RISC-V cores were considered:
+The project aims to verify processor behaviour by comparing RTL execution against independent reference models.
 
-- PicoRV32
-- Ibex
+The selected processor core should provide:
 
-PicoRV32 was selected for hands-on verification, while Ibex was selected for architectural and documentation study.
+- A synthesizable RISC-V RTL implementation.
+- Support for simulation using Verilator.
+- A usable software execution environment.
+- Sufficient documentation.
+- A practical platform for developing verification infrastructure.
 
-## 2. Core Selection
+Two open-source RISC-V processor cores were considered:
 
-| Parameter | PicoRV32 | Ibex |
+1. PicoRV32
+2. Ibex
+
+## 2. PicoRV32
+
+PicoRV32 is a small, configurable RISC-V processor core.
+
+### Advantages
+
+- Relatively simple RTL implementation.
+- Lightweight design.
+- Easier initial integration.
+- Suitable for understanding basic processor datapaths.
+- Useful for learning RISC-V processor implementation.
+
+### Limitations for this project
+
+- Its simpler design provides less exposure to some advanced processor implementation and verification concepts.
+- A separate verification environment would need to be developed for the project's requirements.
+
+## 3. Ibex
+
+Ibex is an open-source, 32-bit RISC-V processor core developed by lowRISC.
+
+### Advantages
+
+- Supports the RV32 RISC-V architecture.
+- Has a documented RTL implementation.
+- Provides a Simple System simulation environment.
+- Supports Verilator-based simulation.
+- Includes an existing software and simulation workflow.
+- Provides useful instruction trace and performance-counter information.
+- Offers a practical platform for learning processor verification.
+
+### Initial Integration Experience
+
+Ibex was cloned into the VeriRISC RTL directory.
+
+The Simple System was successfully built using FuseSoC and Verilator.
+
+The supplied `hello_test` software was compiled using the RISC-V GNU toolchain and executed in the Verilator simulation.
+
+The simulation produced the expected ASCII output:
+
+```text
+Hello simple system
+DEADBEEF
+BAADF00D
+Tick!
+```
+
+This demonstrated that the Ibex simulation environment was operational.
+
+## 4. Comparison
+
+| Feature | PicoRV32 | Ibex |
 |---|---|---|
-| Architecture | 32-bit RISC-V | 32-bit RISC-V |
-| RTL language | Verilog | SystemVerilog |
-| Project approach | Hands-on verification | Documentation study |
-| Integration complexity | Relatively simple | More extensive |
-| Decision | Selected | Not selected for implementation |
+| Architecture | RISC-V | RISC-V |
+| Design complexity | Relatively simple | More feature-rich |
+| Initial integration | Simpler | More involved |
+| Verilator support | Yes | Yes |
+| Existing simulation environment | Available | Simple System |
+| Documentation | Available | Extensive |
+| Learning focus | Basic CPU implementation | CPU architecture and verification |
+| VeriRISC selection | Not selected | Selected |
 
-### Reason for selecting PicoRV32
+## 5. Final Decision
 
-PicoRV32 was selected because:
+**Selected Core: Ibex**
 
-- It provides a relatively simple integration environment.
-- It has an existing testbench and simulation infrastructure.
-- It supports Verilator-based testing.
-- It is suitable for developing an independent verification environment.
+Ibex was selected as the primary RTL processor for VeriRISC.
 
-Ibex will be studied to understand a more extensive, production-oriented RISC-V core and its verification methodology.
+The decision was based on:
 
-## 3. Development Environment
+1. Availability of a documented RTL implementation.
+2. Support for Verilator simulation.
+3. Availability of the Simple System environment.
+4. Availability of instruction traces and performance counters.
+5. Suitability for developing a structured processor verification environment.
 
-The following tools were installed and configured:
+PicoRV32 remains a useful alternative for future experiments and comparisons.
 
-| Tool | Purpose |
-|---|---|
-| RISC-V GCC | Compiling RISC-V programs |
-| Spike | RISC-V instruction set simulator |
-| RISC-V Proxy Kernel (PK) | Running compiled programs on Spike |
-| Verilator | RTL linting and simulation |
-| Icarus Verilog | Verilog simulation |
-| Ubuntu Linux | Development environment |
+## 6. Planned Verification Architecture
 
-## 4. Repository Setup
+The planned VeriRISC verification environment consists of:
 
-The following repositories were cloned:
-
-**PicoRV32:**
-https://github.com/YosysHQ/picorv32
-
-**Ibex:**
-https://github.com/lowRISC/ibex
-
-PicoRV32 was used for simulation experiments. Ibex was retained for architectural and verification documentation study.
-
-## 5. Verilator Lint
-
-The following command was executed from the PicoRV32 repository:
-
-```bash
-verilator --lint-only -Wall picorv32.v
+```text
+                  Test Programs
+                       |
+             +---------+---------+
+             |                   |
+             v                   v
+        Ibex RTL Core       Reference Model
+             |                   |
+             v                   v
+         Verilator           C++ ISS
+             |                   |
+             +---------+---------+
+                       |
+                       v
+                Result Comparison
+                       |
+                       v
+                Verification Report
 ```
 
-**Result:** Lint command executed successfully.
+Spike may also be used as an independent reference simulator for architectural behaviour.
 
-This step was used to check the RTL for potential warnings and issues using Verilator.
+The verification environment will eventually compare instruction execution and architectural state between the Ibex RTL and the reference models.
 
-## 6. PicoRV32 Simulation
+## 7. Future Work
 
-### 6.1 Simple testbench
+- Study the Ibex RTL architecture.
+- Understand the instruction execution pipeline.
+- Identify architectural state such as the program counter and registers.
+- Develop an independent C++ golden model.
+- Implement instruction-level comparison.
+- Develop automated test generation.
+- Add functional coverage and regression testing.
+- Investigate mismatches and maintain a bug log.
 
-Command:
+---
 
-```bash
-make test_ez
-```
-
-The simple PicoRV32 testbench was executed successfully.
-
-Observed simulation activity included:
-
-- Instruction fetch operations.
-- Memory read operations.
-- Memory write operations.
-- Processor execution.
-
-The simulation terminated normally through the testbench `$finish` statement.
-
-### 6.2 Standard testbench
-
-Command:
-
-```bash
-make test
-```
-
-**Result: ALL TESTS PASSED.**
-
-The standard PicoRV32 test suite completed successfully.
-
-### 6.3 Verilator-based testbench
-
-Command:
-
-```bash
-make test_verilator TOOLCHAIN_PREFIX=riscv64-unknown-elf-
-```
-
-**Result: ALL TESTS PASSED.**
-
-The Verilator-based testbench executed successfully.
-
-This established a working RTL simulation flow using Verilator and its C++ testbench infrastructure.
-
-## 7. Results Summary
-
-| Experiment | Result |
-|---|---|
-| RISC-V GCC installation | Successful |
-| Spike installation and execution | Successful |
-| PicoRV32 repository setup | Successful |
-| Ibex repository setup | Successful |
-| Verilator lint | Successful |
-| PicoRV32 simple simulation | Passed |
-| PicoRV32 standard simulation | All tests passed |
-| PicoRV32 Verilator simulation | All tests passed |
-
-## 8. Conclusion
-
-The initial RISC-V development and simulation environment has been successfully established.
-
-PicoRV32 was selected as the primary processor for hands-on verification development. Its existing simulation infrastructure provides a starting point for building an independent verification environment.
-
-Ibex will serve as a reference for studying processor architecture and advanced verification methodologies.
-
-## 9. Next Steps
-
-The planned next stages are:
-
-1. Study the PicoRV32 RTL architecture.
-2. Understand the RV32I instruction execution flow.
-3. Develop an independent C++ golden reference model.
-4. Create instruction-level comparison between the reference model and RTL.
-5. Develop a lockstep verification environment.
-6. Introduce directed and randomized instruction testing.
-7. Add assertions, functional coverage, and regression testing.
+**Project:** VeriRISC  
+**Selected Processor:** Ibex  
+**Document:** Core Selection  
+**Version:** 1.0
