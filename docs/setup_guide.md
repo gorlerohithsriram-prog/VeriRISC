@@ -1,521 +1,440 @@
-# RISC-V Toolchain and Spike Setup Guide
+# VeriRISC — Setup Guide
 
-This document describes the installation and configuration of the RISC-V GNU toolchain, Spike RISC-V ISA simulator, and RISC-V Proxy Kernel (PK) on Ubuntu.
+## 1. Project Overview
 
-It also demonstrates how to compile a C program targeting the RISC-V architecture and execute it using Spike.
+VeriRISC is a RISC-V processor verification project. This guide documents the development environment, required tools, and initial simulation workflow.
 
-## 1. Overview
+The project uses the Ibex RISC-V core and Verilator for RTL simulation.
 
-The objective of this setup is to establish a cross-compilation and simulation environment for RISC-V software development.
+## 2. Development Environment
 
-The workflow consists of the following components:
-
-| Component | Purpose |
+| Component | Configuration |
 |---|---|
-| RISC-V GCC | Cross-compiles C programs into RISC-V executables |
-| GNU Binutils | Provides tools for inspecting RISC-V binaries |
-| Spike | RISC-V Instruction Set Architecture (ISA) simulator |
-| Proxy Kernel (PK) | Provides basic execution environment and system-call support |
-| Ubuntu | Host development environment |
+| Operating System | Ubuntu Linux (VirtualBox) |
+| Editor | Visual Studio Code |
+| Version Control | Git |
+| C++ Compiler | G++ 13.3.0 |
+| Build System | CMake 3.28.3 |
+| Debugger | GDB 15.1 |
+| RISC-V Compiler | riscv64-unknown-elf-gcc 13.2.0 |
+| RTL Simulator | Verilator 5.020 |
+| RISC-V Core | Ibex |
+| Build Orchestration | FuseSoC 2.4.7 |
 
-### Execution Workflow
+## 3. Repository Structure
 
 ```text
-       C Source Code
-        (hello.c)
-            |
-            v
-     RISC-V GCC Compiler
-            |
-            v
-     RISC-V ELF Executable
-         (hello)
-            |
-            v
-      Proxy Kernel (PK)
-            |
-            v
-     Spike ISA Simulator
-            |
-            v
-       Program Output
+VeriRISC/
+├── .github/
+├── docs/
+│   ├── setup_guide.md
+│   ├── core_selection.md
+│   └── ibex_study_notes.md
+├── iss/
+│   ├── include/
+│   ├── src/
+│   └── tests/
+├── rtl/
+│   ├── soc/
+│   └── ibex/             # External Ibex checkout; ignored by Git
+├── verif/
+├── scripts/
+├── README.md
+├── LICENSE
+└── .gitignore
 ```
 
-## 2. Environment
+## 4. C++ Development Environment
 
-The setup was performed using:
-
-- Operating System: Ubuntu Linux
-- Architecture: x86-64 host
-- Target Architecture: RISC-V 64-bit
-- Compiler: `riscv64-unknown-elf-gcc`
-- ISA Simulator: Spike
-- ABI: LP64D
-- Target ISA: RV64GC
-
-The compiler and simulator target RISC-V, even though the development environment runs on an x86-64 machine.
-
-## 3. Install the RISC-V GNU Toolchain
-
-Update the Ubuntu package lists:
+The following tools were installed and verified:
 
 ```bash
-sudo apt update
+g++ --version
+cmake --version
+gdb --version
 ```
 
-Install the RISC-V cross-compiler and GNU Binutils:
+### Compile and run a C++ program
+
+Example:
 
 ```bash
-sudo apt install gcc-riscv64-unknown-elf \
-binutils-riscv64-unknown-elf -y
+g++ -std=c++17 -Wall -Wextra -g hello.cpp -o hello
+./hello
 ```
 
-Verify the installation:
+Explanation:
+
+- `-std=c++17`: Uses the C++17 standard.
+- `-Wall -Wextra`: Enables additional compiler warnings.
+- `-g`: Includes debugging information.
+- `-o hello`: Names the executable `hello`.
+
+### CMake demonstration
+
+A small calculator project was created to understand CMake-based builds.
+
+The project was configured and built using:
+
+```bash
+cmake -S . -B build
+cmake --build build
+./build/calculator
+```
+
+The calculator successfully produced the expected output.
+
+## 5. RISC-V GNU Toolchain
+
+The RISC-V cross-compiler was installed and verified.
+
+Check the compiler:
 
 ```bash
 riscv64-unknown-elf-gcc --version
 ```
 
-```bash
-riscv64-unknown-elf-objdump --version
-```
+Verified version: 13.2.0.
 
-The compiler and disassembler should display their respective version information.
+A cross-compiler generates executable code for a target architecture different from the host machine.
 
-The following tools are now available:
+In this project:
 
-- `riscv64-unknown-elf-gcc`: RISC-V cross-compiler.
-- `riscv64-unknown-elf-objdump`: Binary disassembler.
-- `riscv64-unknown-elf-readelf`: ELF file inspection utility.
+- Host architecture: x86-64 Ubuntu.
+- Target architecture: RISC-V.
 
-## 4. Install Spike Dependencies
+## 6. Spike ISA Simulator
 
-Spike is built from its source repository.
+Spike is the RISC-V ISA simulator. It can execute RISC-V programs and serve as a reference for checking processor behaviour.
 
-Install the required development dependencies:
+The simulator was built from the official source repository:
 
 ```bash
-sudo apt install -y \
-    git \
-    build-essential \
-    autoconf \
-    automake \
-    autotools-dev \
-    curl \
-    libmpc-dev \
-    libmpfr-dev \
-    libgmp-dev \
-    gawk \
-    bison \
-    flex \
-    texinfo \
-    gperf \
-    libtool \
-    patchutils \
-    bc \
-    zlib1g-dev \
-    device-tree-compiler \
-    libboost-regex-dev \
-    libboost-system-dev \
-    libboost-dev \
-    pkg-config
-```
+git clone --recursive https://github.com/riscv-software-src/riscv-isa-sim.git
+cd riscv-isa-sim
 
-## 5. Build and Install Spike
-
-### 5.1 Create the workspace
-
-```bash
-mkdir -p ~/riscv-tools
-cd ~/riscv-tools
-```
-
-### 5.2 Clone the Spike repository
-
-Clone the official repository with its submodules:
-
-```bash
-git clone --recursive \
-https://github.com/riscv-software-src/riscv-isa-sim.git
-```
-
-The recursive clone is important because Spike depends on external source components, including Berkeley SoftFloat.
-
-### 5.3 Configure the installation directory
-
-Set the installation prefix:
-
-```bash
-export RISCV="$HOME/riscv-tools/install"
-```
-
-Create the installation directory:
-
-```bash
-mkdir -p "$RISCV"
-```
-
-### 5.4 Configure Spike
-
-Navigate into the source directory:
-
-```bash
-cd ~/riscv-tools/riscv-isa-sim
-```
-
-Create and enter the build directory:
-
-```bash
-mkdir -p build
+mkdir build
 cd build
-```
 
-Configure the build:
-
-```bash
-../configure --prefix="$RISCV"
-```
-
-### 5.5 Build and install
-
-Compile Spike using available CPU cores:
-
-```bash
+../configure --prefix=$HOME/.local
 make -j$(nproc)
-```
-
-Install the compiled binaries:
-
-```bash
 make install
 ```
 
-### 5.6 Configure PATH
-
-Add Spike to the system PATH:
+Add the installed executable directory to PATH:
 
 ```bash
-echo 'export PATH="$HOME/riscv-tools/install/bin:$PATH"' >> ~/.bashrc
-```
-
-Apply the updated configuration:
-
-```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-Verify the installation:
-
-```bash
-which spike
-```
-
-Expected path:
-
-```text
-/home/<username>/riscv-tools/install/bin/spike
-```
-
-Check the available options:
+Verify:
 
 ```bash
 spike --help
 ```
 
-## 6. Install the RISC-V Proxy Kernel
+Note: Spike is an external development tool. Its source and build directory are not part of the VeriRISC source code.
 
-The Proxy Kernel provides basic runtime services required by programs that use system calls such as `printf()`.
+## 7. Ibex Setup
 
-### 6.1 Clone the repository
+Ibex is an open-source RISC-V processor core developed by lowRISC.
 
-Navigate to the RISC-V workspace:
-
-```bash
-cd ~/riscv-tools
-```
-
-Clone the Proxy Kernel repository:
+The repository was cloned inside the RTL directory:
 
 ```bash
-git clone https://github.com/riscv-software-src/riscv-pk.git
+cd ~/VeriRISC/rtl
+
+git clone https://github.com/lowRISC/ibex.git
+cd ibex
 ```
 
-### 6.2 Configure the build
+### FuseSoC installation
 
-Navigate into the source directory:
+Ubuntu's externally managed Python environment prevents direct installation of arbitrary Python packages using system pip.
+
+A virtual environment was therefore used.
+
+Install the required Python virtual environment package:
 
 ```bash
-cd ~/riscv-tools/riscv-pk
+sudo apt install python3.12-venv
 ```
 
-Create the build directory:
+Create and activate the environment:
 
 ```bash
-mkdir -p build
-cd build
+mkdir -p ~/.venvs
+
+python3 -m venv ~/.venvs/veririsc-ibex
+
+source ~/.venvs/veririsc-ibex/bin/activate
 ```
 
-Configure PK:
+Install FuseSoC:
 
 ```bash
-../configure \
-    --prefix="$HOME/riscv-tools/install" \
-    --host=riscv64-unknown-elf
+pip install fusesoc
 ```
 
-### 6.3 Build and install
+Verify:
 
 ```bash
-make -j$(nproc)
+fusesoc --version
 ```
+
+Verified version: 2.4.7.
+
+### Verilator verification
+
+Check the installed simulator:
 
 ```bash
-make install
+verilator --version
 ```
 
-Verify that the Proxy Kernel executable exists:
+Verified version: 5.020.
+
+### Build the Ibex Simple System
+
+From the Ibex repository root, use FuseSoC to configure and build the Verilator simulation target.
+
+The build uses the Ibex Simple System core:
+
+```text
+lowrisc:ibex:ibex_simple_system
+```
+
+The generated simulator executable is located at:
+
+```text
+build/lowrisc_ibex_ibex_simple_system_0/sim-verilator/Vibex_simple_system
+```
+
+The generated build directory contains Verilator-generated C++ files, object files, and the simulator executable.
+
+## 8. Compiling the Ibex Hello Test
+
+The Ibex repository provides a Simple System hello test.
+
+Navigate to its directory:
 
 ```bash
-ls ~/riscv-tools/install/riscv64-unknown-elf/bin/pk
+cd ~/VeriRISC/rtl/ibex
 ```
 
-The command should display the installed PK executable path.
-
-## 7. Create a Test Program
-
-Create a directory for the test application:
+Build the software:
 
 ```bash
-mkdir -p ~/riscv-tools/hello
-cd ~/riscv-tools/hello
+make -C examples/sw/simple_system/hello_test \
+CC=riscv64-unknown-elf-gcc \
+ARCH=rv32imc_zicsr
 ```
 
-Create the C source file:
+### Compiler configuration
 
-```bash
-nano hello.c
+The architecture option is:
+
+```text
+rv32imc_zicsr
 ```
 
-Add the following program:
+It specifies:
 
-```c
-#include <stdio.h>
+- RV32: 32-bit RISC-V base architecture.
+- I: Integer instruction set.
+- M: Integer multiplication and division.
+- C: Compressed instructions.
+- Zicsr: Control and Status Register instructions.
 
-int main() {
-    printf("Hello RISC-V!\n");
-    printf("Running C code on Spike.\n");
+The Zicsr extension was explicitly included because the initial compilation failed when the compiler encountered CSR instructions.
 
-    return 0;
-}
+The build successfully generated:
+
+```text
+hello_test.elf
+hello_test.bin
+hello_test.vmem
 ```
 
-Save the file.
+### File descriptions
 
-## 8. Compile the RISC-V Program
-
-Compile the program using the RISC-V cross-compiler:
-
-```bash
-riscv64-unknown-elf-gcc \
-    -march=rv64gc \
-    -mabi=lp64d \
-    hello.c \
-    -o hello
-```
-
-### Compiler Options
-
-| Option | Description |
+| File | Description |
 |---|---|
-| `-march=rv64gc` | Targets RV64 with G and C extensions |
-| `-mabi=lp64d` | Uses the 64-bit ABI with double-precision floating-point support |
-| `hello.c` | Input C source file |
-| `-o hello` | Generates an executable named `hello` |
+| `.elf` | Executable and linkable format containing the compiled program |
+| `.bin` | Raw binary representation |
+| `.vmem` | Memory initialization file for the simulator |
 
-### Verify the executable
+## 9. Running the Ibex Simulation
 
-```bash
-file hello
-```
-
-Expected output should identify the file as a 64-bit RISC-V ELF executable.
-
-### Inspect the ELF metadata
+From the Ibex repository root:
 
 ```bash
-riscv64-unknown-elf-readelf -h hello
+cd ~/VeriRISC/rtl/ibex
 ```
 
-This displays information such as:
-
-- ELF class
-- Target machine architecture
-- Entry point address
-- ELF file type
-
-### Inspect the generated assembly
+Run the simulator using the generated VMEM file:
 
 ```bash
-riscv64-unknown-elf-objdump -d hello
+./build/lowrisc_ibex_ibex_simple_system_0/sim-verilator/Vibex_simple_system \
+--meminit=ram,./examples/sw/simple_system/hello_test/hello_test.vmem
 ```
 
-This displays the RISC-V instructions generated by the compiler.
+### Simulation output
 
-Examples of instructions include:
-
-- `addi`
-- `auipc`
-- `jal`
-- `ret`
-
-## 9. Execute the Program Using Spike
-
-Navigate to the application directory:
-
-```bash
-cd ~/riscv-tools/hello
-```
-
-Execute the program using Spike and the installed Proxy Kernel:
-
-```bash
-spike \
-    ~/riscv-tools/install/riscv64-unknown-elf/bin/pk \
-    ./hello
-```
-
-Spike uses its default ISA configuration for this successful execution.
-
-### Expected Output
+The simulation successfully executed and produced:
 
 ```text
-Hello RISC-V!
-Running C code on Spike.
+Hello simple system
+DEADBEEF
+BAADF00D
+Tick!
+Tick!
+Tick!
+Tick!
+Tick!
 ```
 
-Successful execution confirms that:
+### Generated simulation files
 
-1. The RISC-V cross-compiler generated a valid executable.
-2. The executable targets the RISC-V architecture.
-3. The Proxy Kernel was able to load and execute the application.
-4. Spike successfully simulated the RISC-V instructions.
+The simulation generated:
 
-## 10. Troubleshooting
+| File | Purpose |
+|---|---|
+| `ibex_simple_system.log` | ASCII output from the simulated program |
+| `ibex_simple_system_pcount.csv` | Performance counter information |
+| `trace_core_00000000.log` | Instruction execution trace |
 
-During the setup process, the following issues were encountered and resolved.
+Inspect the program output:
 
-### Issue 1: Missing Berkeley SoftFloat files
+```bash
+cat ibex_simple_system.log
+```
 
-**Error:**
+Inspect the generated files:
+
+```bash
+ls -lh ibex_simple_system*
+ls -lh trace_core_00000000.log
+```
+
+## 10. Simulation Statistics
+
+The successful simulation reported:
+
+| Metric | Observed Value |
+|---|---:|
+| Executed cycles | 13,274 |
+| Performance counter cycles | 478 |
+| Instructions retired | 261 |
+
+These values were observed in the completed simulation run.
+
+The simulator's executed-cycle statistic and the performance-counter cycle value are different measurements and should not be treated as interchangeable.
+
+## 11. Important Build Issues and Solutions
+
+### Issue 1: Python externally managed environment
+
+**Problem:**
 
 ```text
-No rule to make target:
-berkeley-softfloat-3/source/include/softfloat.h
+error: externally-managed-environment
 ```
 
 **Cause:**
 
-The required Git submodule was missing or its local metadata was corrupted.
+Ubuntu protects its system-managed Python installation from arbitrary pip modifications.
 
-**Resolution:**
+**Solution:**
 
-Clone Spike again with all submodules:
+Created a Python virtual environment and installed FuseSoC inside it.
 
-```bash
-git clone --recursive \
-https://github.com/riscv-software-src/riscv-isa-sim.git
-```
+### Issue 2: Missing RISC-V compiler
 
-Verify the SoftFloat header:
-
-```bash
-ls berkeley-softfloat-3/source/include/softfloat.h
-```
-
-### Issue 2: Spike command not found
-
-**Error:**
+**Problem:**
 
 ```text
-spike: command not found
+riscv32-unknown-elf-gcc: No such file or directory
 ```
 
-**Resolution:**
+**Cause:**
 
-Add the Spike installation directory to PATH:
+The Ibex example Makefile expected a compiler executable with the `riscv32` prefix, while the installed compiler used the `riscv64` prefix.
+
+**Solution:**
+
+Explicitly supplied the installed compiler:
 
 ```bash
-export PATH="$HOME/riscv-tools/install/bin:$PATH"
+CC=riscv64-unknown-elf-gcc
 ```
 
-### Issue 3: Illegal instruction exception
+### Issue 3: Missing Zicsr extension
 
-**Observed error:**
+**Problem:**
 
 ```text
-exception trap_illegal_instruction
+unrecognized opcode
+extension `zicsr' required
 ```
 
-An initial execution using an explicitly specified ISA:
+**Cause:**
+
+The initial architecture configuration did not explicitly include the Zicsr extension.
+
+**Solution:**
+
+Used:
 
 ```bash
-spike --isa=rv64gc ...
+ARCH=rv32imc_zicsr
 ```
 
-resulted in an illegal-instruction exception in this environment.
+The software then compiled successfully.
 
-Execution succeeded using Spike's default ISA configuration:
+### Issue 4: ELF loader warning
 
-```bash
-spike \
-    ~/riscv-tools/install/riscv64-unknown-elf/bin/pk \
-    ./hello
+An initial ELF-based simulation reported:
+
+```text
+Program header ... is not of type PT_LOAD; ignoring.
 ```
 
-The precise cause of the initial exception was not conclusively established.
+The simulator continued running. The VMEM-based run also completed and produced the expected ASCII output.
 
-**Note:** ISA compatibility should be checked when using different compiler, Proxy Kernel and simulator configurations.
+## 12. Git and External Dependencies
 
-### Issue 4: Output redirected to a log file
+Ibex is maintained as a separate upstream Git repository.
 
-When using:
+It is ignored by the main VeriRISC repository using:
 
-```bash
-> spike.log 2>&1
+```gitignore
+rtl/ibex/
 ```
 
-the program output and error messages are redirected to `spike.log` instead of being displayed in the terminal.
+This prevents the complete external source tree and generated build files from being added accidentally to the main repository.
 
-Inspect the log using:
+The Ibex source can be obtained separately using the cloning instructions in this guide.
 
-```bash
-tail -50 spike.log
-```
+## 13. Current Status
 
-For initial debugging, running Spike without output redirection is recommended.
-
-## 11. Conclusion
-
-The RISC-V development and simulation environment has been successfully established on Ubuntu.
-
-A C program was cross-compiled into a 64-bit RISC-V ELF executable and executed using the Spike ISA simulator with the RISC-V Proxy Kernel.
-
-This setup provides the foundation for further RISC-V development, including:
-
-- Understanding RISC-V instruction encoding and execution.
-- Developing a C++ Instruction Set Simulator (ISS).
-- Implementing an RV32I processor in Verilog.
-- Integrating Verilog RTL with Verilator.
-- Developing a lockstep verification framework.
-- Building automated instruction generation and regression testing.
-
-The successful execution of the test application marks the completion of the initial RISC-V toolchain and simulator setup.
+- [x] Ubuntu development environment configured.
+- [x] GitHub repository created.
+- [x] C++ compiler, CMake and GDB verified.
+- [x] C++ compilation and debugging exercises completed.
+- [x] RISC-V GCC installed.
+- [x] Spike built and installation attempted; final execution verification to be recorded separately.
+- [x] Ibex cloned.
+- [x] FuseSoC installed.
+- [x] Ibex Simple System built using Verilator.
+- [x] Ibex hello test compiled.
+- [x] VMEM-based RTL simulation executed.
+- [x] Simulation output verified.
+- [x] Performance statistics and instruction trace generated.
 
 ---
 
-**Project:** Veri-RISC  
-**Environment:** Ubuntu Linux  
-**Target Architecture:** RISC-V RV64GC  
-**Compiler:** riscv64-unknown-elf-gcc  
-**Simulator:** Spike  
-**Runtime:** RISC-V Proxy Kernel (PK)
+**Project:** VeriRISC  
+**Document:** Setup Guide  
+**Version:** 1.0
