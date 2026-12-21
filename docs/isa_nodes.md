@@ -131,6 +131,8 @@ The following instructions were obtained using:
 
 A waveform was generated using Verilator and opened using GTKWave.
 
+<img width="928" height="566" alt="photo" src="https://github.com/user-attachments/assets/84ca02db-e6be-4ec5-a924-24a1ecae3fb4" />
+
 The following RVFI signals were observed:
 
 | Signal | Description |
